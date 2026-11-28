@@ -132,6 +132,16 @@ func runInstallSkills(only []string, force, dryRun, all bool) error {
 				return fmt.Errorf("write %s: %w", destFile, err)
 			}
 			fmt.Printf("  wrote %s\n", shortPath)
+			if filepath.Base(destFile) != "SKILL.md" {
+				continue
+			}
+			for name, content := range sk.Extra {
+				extraFile := filepath.Join(filepath.Dir(destFile), name)
+				if err := os.WriteFile(extraFile, []byte(content), 0o644); err != nil {
+					return fmt.Errorf("write %s: %w", extraFile, err)
+				}
+				fmt.Printf("  wrote %s\n", shortenHome(extraFile, home))
+			}
 		}
 	}
 
