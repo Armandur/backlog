@@ -56,5 +56,9 @@ func TestRunInstallSkillsWritesReferenceFiles(t *testing.T) {
 		if !strings.Contains(string(body), "[JUDGE RECEIPT]") {
 			t.Fatalf("judge-mall.md for %s lacks the receipt format", tool)
 		}
+		mallar := filepath.Join(home, tool, "skills", "backlog-loop", "kommentarmallar.md")
+		if _, err := os.Stat(mallar); err != nil {
+			t.Fatalf("kommentarmallar.md missing for %s: %v", tool, err)
+		}
 	}
 }

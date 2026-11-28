@@ -47,7 +47,7 @@ If the user passes `help`, point to the headless doc (see **Headless execution**
 - **Never expand scope silently.** Work discovered mid-execution that's outside the task → new task, not silent expansion of this one.
 - **Always attribute writes.** `--as "ai:<modell>"` on every write.
 - **Always `--profile default`**.
-- **The Judge never calls advisor.** The Judge sub-agent already *is* the critical-review step - advisor-ing the advisor just adds latency for no independent signal. See the Judge prompt template's hard rules.
+- **The Judge never calls advisor.** The Judge sub-agent already *is* the critical-review step - advisor-ing the advisor just adds latency for no independent signal. See the hard rules in `judge-mall.md`.
 
 ## Texter till backlog: inga heredocs
 
@@ -278,17 +278,7 @@ backlog --profile default label attach vantar-test --task TASK-N --as "ai:<model
 backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<modell>"
 ```
 
-Texten i `$kfil`:
-
-```
-Väntar på test. Judge godkände på försök <N>. Gren task-<N>, commit <kort-sha>.
-
-Testa:
-1. <vad Rasmus ska se, och var (klickbar länk till vyn)>
-2. ...
-
-Säg ok eller beskriv felet. Tasken står i doing med etiketten vantar-test tills dess.
-```
+Texten i `$kfil`: se "Väntar på test (testläge, steg 6)" i `kommentarmallar.md`.
 
 Högst 3-4 testpunkter, var och en som vad Rasmus ska se. Fler än så: lägg
 dem i portalen med testlista-skillen och länka sessionen i kommentaren.
@@ -310,20 +300,7 @@ backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<m
 backlog --profile default task move TASK-N --status done --as "ai:<modell>"
 ```
 
-Texten i `$kfil`:
-
-```
-Klar via /backlog-loop. Judge godkände på försök <N>.
-
-Ändrat:
-- <fil:rad-sammanfattning>
-
-Verifierat:
-- `<verifieringskommando>` → exit 0
-
-Följduppgifter:
-- TASK-M (<titel>) - om några
-```
+Texten i `$kfil`: se "Klar (utan testläge, steg 6)" i `kommentarmallar.md`.
 
 Print a one-line summary to the user and **stop**:
 
@@ -403,29 +380,7 @@ backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<m
 backlog --profile default task move TASK-N --status todo --as "ai:<modell>"
 ```
 
-Texten i `$kfil`:
-
-```
-Blockerad efter <N> försök via /backlog-loop.
-
-Varför blockerad:
-<ett stycke - vad som fortsatte faila, eller vad som behövs utifrån>
-
-Failande kriterier efter senaste Judge-passet:
-- <kriterium> - <belägg Judge angav>
-
-Vad som provats:
-- Försök 1: <en rad>
-- Försök 2: <en rad>
-
-Vad som behövs för att komma loss:
-- <konkret åtgärd av Rasmus eller annan task>
-
-Föreslaget nästa steg:
-- Skärp acceptanskriterierna (/backlog-enhance-tasks TASK-N)
-- ELLER dela i en mindre task med snävare scope
-- ELLER tillhandahåll <credential | beslut | referens> och kör /backlog-loop igen
-```
+Texten i `$kfil`: se "Blockerad (steg 7)" i `kommentarmallar.md`.
 
 Print:
 

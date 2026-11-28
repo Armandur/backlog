@@ -19,6 +19,7 @@ import (
 //go:embed backlog-enhance-tasks/SKILL.md
 //go:embed backlog-loop/SKILL.md
 //go:embed backlog-loop/judge-mall.md
+//go:embed backlog-loop/kommentarmallar.md
 //go:embed backlog-goal/SKILL.md
 //go:embed backlog-memory/SKILL.md
 var fsys embed.FS
