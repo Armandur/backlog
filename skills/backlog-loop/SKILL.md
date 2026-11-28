@@ -240,7 +240,7 @@ verifierat läge på taskens gren, lämnar projekt, task, försök, worktree,
 gren och fullständigt HEAD-id till koordinatorn och låter koden ligga still
 under Judge. Mekaniken (briefens innehåll, skrivskyddad start, `worker-start`
 och kontroll av läget före och efter) står i delegera-skillen, avsnittet
-"Ordna en separat Codex-Judge när Claude bygger". Kopiera inte den hit.
+"Ordna en separat Judge". Kopiera inte den hit.
 
 **5d. Post the Judge receipt**
 
