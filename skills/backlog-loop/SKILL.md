@@ -233,8 +233,9 @@ stället för `cp -r`.
 och en fullt självbärande brief. Judgen har inget minne av sessionen.
 
 **Orca-worker:** en worker har inte `Agent`-verktyget som oberoende Judge.
-Koordinatorn startar då en separat Judge-worker (Codex) på en frusen commit,
-och kvittot sparas som task-kommentar enligt 5d. Byggaren committar
+Koordinatorn startar då en separat Judge-worker på en frusen commit och
+väljer Judges leverantör enligt delegera-skillen, avsnittet "Välj leverantör
+för Judge". Kvittot sparas som task-kommentar enligt 5d. Byggaren committar
 verifierat läge på taskens gren, lämnar projekt, task, försök, worktree,
 gren och fullständigt HEAD-id till koordinatorn och låter koden ligga still
 under Judge. Mekaniken (briefens innehåll, skrivskyddad start, `worker-start`
