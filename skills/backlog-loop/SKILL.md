@@ -49,6 +49,14 @@ If the user passes `help`, point to the headless doc (see **Headless execution**
 - **Always `--profile default`**.
 - **The Judge never calls advisor.** The Judge sub-agent already *is* the critical-review step - advisor-ing the advisor just adds latency for no independent signal. See the Judge prompt template's hard rules.
 
+## Texter till backlog: inga heredocs
+
+Orcas regler förbjuder heredocs. Skriv varje kommentar- eller plantext med
+skrivverktyget till en fil i scratchpad-katalogen (`$kfil`, `$planfil`) och
+läs in den med en filflagga. `plan add` har `--from-file`. `comment add`
+saknar filflagga, så där blir filen kroppsargument: `"$(cat "$kfil")"`.
+Kommandoexemplen nedan visar vilken text filen ska innehålla.
+
 ## Worktree, gren och arbetar
 
 Flera paneler kan köra `/backlog-loop` samtidigt i samma repo. Utan de här
@@ -154,7 +162,12 @@ A task is non-trivial if any of: touches more than one file, mixes concerns, has
 ```sh
 backlog --profile default plan add \
   --task TASK-N --title "Implementation plan" \
-  --content "$(cat <<'EOF'
+  --from-file "$planfil" --as "ai:<modell>" --json
+```
+
+Skriv planen med skrivverktyget till `$planfil` (scratchpad) först, i den här formen:
+
+```
 ## Steps
 1. <first concrete action - file, function, what to change>
 2. <next action>
@@ -164,8 +177,6 @@ backlog --profile default plan add \
 
 ## Risks
 - <risk + mitigation>
-EOF
-)" --as "ai:<modell>" --json
 ```
 
 Skip the plan for trivial single-file edits.
@@ -206,76 +217,42 @@ Run every verification command listed in the description. Capture stdout/stderr 
 
 **5c. Dispatch the Judge**
 
-Use the `Agent` tool with `subagent_type: "general-purpose"` and a fully self-contained prompt. The Judge has no memory of this session.
-
 Ber du Judge visa att ett prov faller utan ändringen: skriv inte "kopiera
 worktreen med `cp -r`" i briefen. I en worktree är `.git` en fil som pekar in
 i huvudrepot, så kopian delar grenar och HEAD med originalet. En `checkout`
 där flyttar riktiga grenar. 2026-11-21 hamnade en commit så direkt på main
 (friction TASK-3859). Regeln i mallen nedan anger rätt väg.
 
-Judge prompt template (paste verbatim with substitutions):
+Judge-mallen ligger i `judge-mall.md` bredvid den här filen (installerad
+som `~/.claude/skills/backlog-loop/judge-mall.md`, motsvarande under
+`~/.codex/skills`). Läs den och klistra in den ordagrant med substitutioner.
+Mallen innehåller redan hårda regler: skrivskyddad, ingen advisor, klona i
+stället för `cp -r`.
 
-```
-You are the Judge for backlog task TASK-N in project <project>. This is attempt N of 5.
+**Claude-session:** använd `Agent`-verktyget med `subagent_type: "general-purpose"`
+och en fullt självbärande brief. Judgen har inget minne av sessionen.
 
-Read the task description in full:
-  backlog --profile default task show TASK-N --json | jq -r '.description'
-
-Your job:
-
-1. For EACH acceptance criterion in the description, determine PASS or FAIL by inspecting the actual repo state. Read files. Cite file:line evidence for each verdict.
-2. Run EVERY verification command listed in the description. Capture stdout/stderr and exit code. Non-zero exit is a FAIL unless the description explicitly says otherwise.
-3. Look for proxy signals being mistaken for completion - flag any of these and FAIL the corresponding criterion:
-   - "Tests pass" without the test actually exercising the criterion
-   - "Files changed" without behavior changed
-   - "Plan written" instead of implemented
-   - "Build succeeded" without the output behaving correctly
-   - "Lint clean" - orthogonal to the requirement
-   - The implementing agent's own claim of done
-4. Look for adjacent breakage - things outside the criteria that a reasonable reviewer would flag (a broken test elsewhere, an obvious bug introduced). Note these as `judge_observations`. They do not fail the task on their own but must be reported.
-5. Account for EVERY point in the task, not only the acceptance criteria: each criterion, each verification line (commands and "manual:" checks) and each concrete requirement in Context or Implementation hints. Mark each one `covered` (you checked it, with evidence) or `skipped` (you did not check it, with the reason). A skipped acceptance criterion or verification line is a FAIL.
-6. Return a verdict: PASS or FAIL.
-
-Hard rules:
-- You are READ-ONLY. Do not edit files. Run only verification commands and read commands.
-- To run code without the change (for example to show that a new test fails on the old code), never copy the repo or a worktree with `cp -r`: in a worktree `.git` is a file pointing into the main repo, so a checkout in the copy moves real branches. Clone instead, which holds only committed state: `git clone -q --no-local --branch task-<N> <repo_path> "$(mktemp -d)/repo"`, copy the new test files in, and run there. Never run checkout, switch, reset or commit in <repo_path> or the worktree.
-- Be skeptical by default. A criterion is FAIL until evidence convincingly shows PASS.
-- If a criterion is unverifiable as written, FAIL it and explain what the criterion would need to say to be verifiable.
-- Do not move the task on the board. Return only the receipt.
-- Do NOT call the advisor tool. You are already the critical-review step for this task - calling advisor from inside the Judge is a redundant second opinion on top of the review you were dispatched to perform, and it adds significant latency for no gain. Do your own skeptical, evidence-based review directly.
-
-Output format (exact, parseable):
-
-[JUDGE RECEIPT]
-result: done
-attempt: <N>
-verdict: PASS | FAIL
-criteria:
-  - [PASS|FAIL] <criterion text> - <evidence: file:line, command exit code, or quoted output>
-  - ...
-verification_commands:
-  - `<command>` → exit <code>
-    <relevant output snippet>
-  - ...
-coverage:
-  - [covered|skipped] <every point in the task, one line each> - <evidence, or why it was skipped>
-  - ...
-judge_observations:
-  - <optional: adjacent issues outside the criteria>
-reason: <one paragraph rationale for the verdict>
-next_fix_hint: <if FAIL: one sentence telling the implementing agent what to focus on next>
-```
+**Orca-worker:** en worker har inte `Agent`-verktyget som oberoende Judge.
+Koordinatorn startar då en separat Judge-worker (Codex) på en frusen commit,
+och kvittot sparas som task-kommentar enligt 5d. Byggaren committar
+verifierat läge på taskens gren, lämnar projekt, task, försök, worktree,
+gren och fullständigt HEAD-id till koordinatorn och låter koden ligga still
+under Judge. Mekaniken (briefens innehåll, skrivskyddad start, `worker-start`
+och kontroll av läget före och efter) står i delegera-skillen, avsnittet
+"Ordna en separat Codex-Judge när Claude bygger". Kopiera inte den hit.
 
 **5d. Post the Judge receipt**
 
 Post the full Judge output as a comment, prefixed exactly so the next iteration can parse it:
 
 ```sh
-backlog --profile default comment add "$(cat <<'EOF'
+backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<modell>"
+```
+
+Texten i `$kfil`:
+
+```
 <paste the Judge's full output verbatim, including the [JUDGE RECEIPT] header>
-EOF
-)" --task TASK-N --as "ai:<modell>"
 ```
 
 **5e. Branch on the verdict**
@@ -298,7 +275,12 @@ Anspråket och grenen står kvar.
 
 ```sh
 backlog --profile default label attach vantar-test --task TASK-N --as "ai:<modell>"
-backlog --profile default comment add "$(cat <<'EOF'
+backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<modell>"
+```
+
+Texten i `$kfil`:
+
+```
 Väntar på test. Judge godkände på försök <N>. Gren task-<N>, commit <kort-sha>.
 
 Testa:
@@ -306,8 +288,6 @@ Testa:
 2. ...
 
 Säg ok eller beskriv felet. Tasken står i doing med etiketten vantar-test tills dess.
-EOF
-)" --task TASK-N --as "ai:<modell>"
 ```
 
 Högst 3-4 testpunkter, var och en som vad Rasmus ska se. Fler än så: lägg
@@ -325,7 +305,14 @@ git-kommandona från ok-vägen i 6b. Etiketten och ok-kommentaren därifrån
 hör inte hit. Kommentera i stället enligt mallen nedan och flytta till done.
 
 ```sh
-backlog --profile default comment add "$(cat <<'EOF'
+backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<modell>"
+
+backlog --profile default task move TASK-N --status done --as "ai:<modell>"
+```
+
+Texten i `$kfil`:
+
+```
 Klar via /backlog-loop. Judge godkände på försök <N>.
 
 Ändrat:
@@ -336,10 +323,6 @@ Verifierat:
 
 Följduppgifter:
 - TASK-M (<titel>) - om några
-EOF
-)" --task TASK-N --as "ai:<modell>"
-
-backlog --profile default task move TASK-N --status done --as "ai:<modell>"
 ```
 
 Print a one-line summary to the user and **stop**:
@@ -415,7 +398,14 @@ kvar i `doing`, och anspråket lever vidare.
 If the Judge has rejected 5 consecutive attempts, or you hit a real blocker (needs credentials, a product decision, a destructive op, a criterion that is unverifiable as written and the user must clarify), do **not** mark `done`. Move back to `todo` with a full diagnosis:
 
 ```sh
-backlog --profile default comment add "$(cat <<'EOF'
+backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<modell>"
+
+backlog --profile default task move TASK-N --status todo --as "ai:<modell>"
+```
+
+Texten i `$kfil`:
+
+```
 Blockerad efter <N> försök via /backlog-loop.
 
 Varför blockerad:
@@ -435,10 +425,6 @@ Föreslaget nästa steg:
 - Skärp acceptanskriterierna (/backlog-enhance-tasks TASK-N)
 - ELLER dela i en mindre task med snävare scope
 - ELLER tillhandahåll <credential | beslut | referens> och kör /backlog-loop igen
-EOF
-)" --task TASK-N --as "ai:<modell>"
-
-backlog --profile default task move TASK-N --status todo --as "ai:<modell>"
 ```
 
 Print:

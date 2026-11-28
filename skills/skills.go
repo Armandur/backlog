@@ -18,6 +18,7 @@ import (
 //go:embed backlog/SKILL.md
 //go:embed backlog-enhance-tasks/SKILL.md
 //go:embed backlog-loop/SKILL.md
+//go:embed backlog-loop/judge-mall.md
 //go:embed backlog-goal/SKILL.md
 //go:embed backlog-memory/SKILL.md
 var fsys embed.FS
@@ -26,6 +27,8 @@ var fsys embed.FS
 type Skill struct {
 	Name string
 	Body string
+	// Extra holds reference files next to SKILL.md, keyed by file name.
+	Extra map[string]string
 }
 
 // All returns every embedded skill, sorted with the base "backlog" skill
@@ -44,7 +47,11 @@ func All() ([]Skill, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read skill %s: %w", e.Name(), err)
 		}
-		skills = append(skills, Skill{Name: e.Name(), Body: string(body)})
+		extra, err := extraFiles(e.Name())
+		if err != nil {
+			return nil, err
+		}
+		skills = append(skills, Skill{Name: e.Name(), Body: string(body), Extra: extra})
 	}
 	sort.Slice(skills, func(i, j int) bool {
 		// Keep the base "backlog" skill first; everything else stays alphabetical.
@@ -59,13 +66,40 @@ func All() ([]Skill, error) {
 	return skills, nil
 }
 
+// extraFiles returns every embedded file in a skill directory except SKILL.md.
+func extraFiles(name string) (map[string]string, error) {
+	entries, err := fs.ReadDir(fsys, name)
+	if err != nil {
+		return nil, fmt.Errorf("read skill dir %s: %w", name, err)
+	}
+	var extra map[string]string
+	for _, e := range entries {
+		if e.IsDir() || e.Name() == "SKILL.md" {
+			continue
+		}
+		b, err := fs.ReadFile(fsys, name+"/"+e.Name())
+		if err != nil {
+			return nil, fmt.Errorf("read %s/%s: %w", name, e.Name(), err)
+		}
+		if extra == nil {
+			extra = map[string]string{}
+		}
+		extra[e.Name()] = string(b)
+	}
+	return extra, nil
+}
+
 // Get returns a single skill by name.
 func Get(name string) (Skill, error) {
 	body, err := fs.ReadFile(fsys, name+"/SKILL.md")
 	if err != nil {
 		return Skill{}, fmt.Errorf("skill %q not found", name)
 	}
-	return Skill{Name: name, Body: string(body)}, nil
+	extra, err := extraFiles(name)
+	if err != nil {
+		return Skill{}, err
+	}
+	return Skill{Name: name, Body: string(body), Extra: extra}, nil
 }
 
 // Names returns every embedded skill name.
