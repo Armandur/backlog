@@ -303,9 +303,11 @@ TASK-N (<titel>) väntar på test. Granskaren godkände försök <N>. Gren task-
 
 Gå vidare till 6b först när Rasmus svarat.
 
-**Utan testläge.** Använd git-kommandona i 6b för att merga grenen lokalt och städa worktreen.
+**Utan testläge.** Merga grenen till main lokalt enligt git-stegen i 6b.
 Hoppa över Backlog-kommandona i 6b. Den här vägen har ingen `vantar-test`-etikett eller kommentar om Rasmus merge-OK.
-Använd mallen nedan för slutkommentaren och flytta tasken till `done`.
+Kör hela provsviten på main efter lyckad merge.
+Städa worktreen och flytta tasken till `done` först när mergen har lyckats och proven på main är gröna.
+Använd mallen nedan för slutkommentaren.
 
 ```sh
 backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<modell>"
@@ -393,7 +395,10 @@ backlog --profile default comment add \
 
 Den nya loopen börjar om på försök 1 och går genom steg 5 igen.
 Rätta felet som Rasmus hittade först.
-Granskaren kontrollerar att felet är borta och att tasken uppfyller sina kriterier.
+
+Granskaren kontrollerar att felet är borta och tar upp det som en egen punkt i kvittot.
+Granskaren ger punkten PASS om felet är borta. Annars ger granskaren den FAIL.
+Granskaren kontrollerar även taskens övriga kriterier.
 Tasken står kvar i `doing` och anspråket lever vidare.
 
 ### 7. Blocked (max attempts reached or hard blocker)

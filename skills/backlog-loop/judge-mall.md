@@ -22,7 +22,8 @@ Your job:
    - The implementing agent's own claim of done
 4. Look for adjacent breakage - things outside the criteria that a reasonable reviewer would flag (a broken test elsewhere, an obvious bug introduced). Note these as `judge_observations`. They do not fail the task on their own but must be reported.
 5. Account for EVERY point in the task, not only the acceptance criteria: each criterion, each verification line (commands and "manual:" checks) and each concrete requirement in Context or Implementation hints. Mark each one `covered` (you checked it, with evidence) or `skipped` (you did not check it, with the reason). A skipped acceptance criterion or verification line is a FAIL.
-6. Return a verdict: PASS or FAIL.
+6. If the task comments record a failure from Rasmus's test, verify that the fix resolves it. Give the reported failure its own PASS or FAIL entry under `criteria`. If the failure remains or you cannot verify the fix, mark the entry FAIL and give a FAIL verdict.
+7. Return a verdict: PASS or FAIL.
 
 Hard rules:
 - You are READ-ONLY. Do not edit files. Run only verification commands and read commands.
@@ -40,6 +41,7 @@ attempt: <N>
 verdict: PASS | FAIL
 criteria:
   - [PASS|FAIL] <criterion text> - <evidence: file:line, command exit code, or quoted output>
+  - [PASS|FAIL] <failure reported by Rasmus, if applicable> - <evidence from verifying the fix>
   - ...
 verification_commands:
   - `<command>` → exit <code>

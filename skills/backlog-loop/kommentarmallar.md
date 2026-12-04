@@ -7,6 +7,7 @@ SKILL.md pekar hit. Skriv texten till `$kfil` med skrivverktyget och fyll i `<..
 ```
 Ledaren granskade commit <fullständigt commit-id> i försök <N>. Utfall <PASS eller FAIL>.
 - Diff och acceptanskriterier <iakttagelse>.
+- Testfel som Rasmus rapporterade, om något <felet, PASS om du verifierade rättelsen, annars FAIL, och belägg>.
 - git merge-tree <resultat>.
 - Provsvit <kommando och slutkod>.
 - Vid FAIL <vad byggaren behöver rätta>.
