@@ -1,6 +1,7 @@
 # Judge-mall för backlog-loop
 
-Steg 5c i SKILL.md pekar hit. Klistra in mallen ordagrant med substitutioner (TASK-N, projekt, försök, `<repo_path>`). Mallen är på engelska med avsikt.
+Använd mallen när steg 5c kräver en separat Judge. Ledarens kvitto finns i `kommentarmallar.md`.
+Fyll i TASK-N, projekt, försök och `<repo_path>`. Klistra sedan in hela mallen.
 
 ```
 You are the Judge for backlog task TASK-N in project <project>. This is attempt N of 5.

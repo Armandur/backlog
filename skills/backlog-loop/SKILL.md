@@ -1,11 +1,11 @@
 ---
 name: backlog-loop
-description: Pick up one task from a backlog project and iterate on it until a Judge sub-agent verifies it is genuinely done, then exit. The "loop" is internal to a single task - implement, verify, judge, fix, re-judge - not across multiple tasks. Invoke as `/backlog-loop <project>` to pull the next highest-priority `todo` task, or `/backlog-loop <project> <ref>` to target a specific task. Use when the user wants the agent to clear one item off the backlog with a built-in verification gate.
+description: Kör en Backlog-uppgift genom implementation, prov och oberoende granskning. Anropa /backlog-loop PROJECT för nästa todo eller /backlog-loop PROJECT REF för en viss uppgift. Ledaren granskar små paket. En separat Judge granskar övriga paket.
 ---
 
 # backlog-loop
 
-One task in. Iterate until a skeptical Judge says it's actually done. Exit.
+Arbeta med en task. Implementera, verifiera och rätta tills granskaren godkänner resultatet.
 
 The name is a callback to the Ralph loop: the loop is on a single task - implement → verify → judge → fix → re-judge - bounded by a max iteration count. This skill never picks up a second task.
 
@@ -27,7 +27,7 @@ Passera alltid `--profile default` och `--as "ai:<modell>"` (den körande modell
 **Testläge** gäller när `--vantar-test` anges, och även utan flaggan när
 tasken ändrar synligt beteende: UI, en route, text eller utdata som en
 användare ser. Då går tasken till `done` först efter Rasmus ok, inte direkt
-efter Judge PASS. Är du osäker på om beteendet är synligt: kör testläge.
+efter godkänd granskning. Kör testläge om du är osäker på om beteendet är synligt.
 
 If the user omits `<project>` (and didn't pass `help`), list available projects and ask which one - do not guess:
 
@@ -40,10 +40,10 @@ If the user passes `help`, point to the headless doc (see **Headless execution**
 ## Hard rules
 
 - **One task only.** The skill never moves to a second task. The user invokes it again if they want more.
-- **Mandatory Judge gate.** The task only moves to `done` after a `[JUDGE RECEIPT]` says PASS. The implementing agent never self-marks `done`.
-- **Testläge: Rasmus ok före done.** I testläge räcker inte Judge PASS. Tasken står kvar i `doing` med etiketten `vantar-test` tills Rasmus testat (steg 6 och 6b).
+- **Oberoende granskning.** Kräv ett godkänt kvitto från Judge eller ledaren enligt steg 5c och 5d. Byggaren får aldrig godkänna sitt eget arbete.
+- **Testläge kräver Rasmus ok.** Efter godkänd granskning står tasken kvar i `doing` med etiketten `vantar-test`. Följ steg 6 och 6b.
 - **Main får bara testat.** Committa på taskens gren, aldrig direkt på main i testläge. Aldrig `git add -A`, bara taskens filer (se **Worktree, gren och arbetar**).
-- **Max 5 attempts.** Implement → verify → judge counts as one attempt. After 5 failed Judge verdicts, stop and mark the task blocked with a full diagnosis.
+- **Högst fem försök.** Implementation, prov och granskning utgör ett försök. Efter fem avslag går du till steg 7.
 - **Never expand scope silently.** Work discovered mid-execution that's outside the task → new task, not silent expansion of this one.
 - **Always attribute writes.** `--as "ai:<modell>"` on every write.
 - **Always `--profile default`**.
@@ -124,7 +124,7 @@ grenen `task-<N>` och med det anspråk som redan finns.
 
 ### 2. Check the description is judgeable
 
-The Judge needs verifiable acceptance criteria to do its job. Read the description fully and decide whether it contains them.
+Granskaren behöver kriterier som går att verifiera. Läs hela uppgiften och kontrollera att den innehåller dem.
 
 **Sufficient:** explicit acceptance criteria (a checklist, or sentences naming the observable outcome) AND at least one verification approach (a command, a check, or "manual: <what to inspect>"). The structured shape produced by `backlog-enhance-tasks` (Context / Acceptance criteria / Implementation hints / Verification) is the ideal.
 
@@ -137,8 +137,6 @@ backlog --profile default comment add \
   "Kan inte plockas upp via /backlog-loop: beskrivningen saknar judgeable acceptanskriterier. Saknas: <kriterier | verifieringskommandon | båda>. Kör /backlog-enhance-tasks TASK-N först." \
   --task TASK-N --as "ai:<modell>"
 ```
-
-This is non-negotiable. A loop without a Judge gate is the failure mode this skill exists to prevent; a Judge without criteria is theater.
 
 ### 3. Ta anspråk och flytta till doing
 
@@ -181,25 +179,15 @@ Skriv planen med skrivverktyget till `$planfil` (scratchpad) först, i den här 
 
 Skip the plan for trivial single-file edits.
 
-### 5. The iterate-until-judged loop
+### 5. Upprepa tills granskaren godkänner
 
-Run up to **5 attempts**. Each attempt is one full pass through implement → verify → judge.
-
-```
-for attempt in 1..5:
-  implement (or refine based on the prior Judge receipt)
-  run verification commands
-  dispatch Judge sub-agent
-  if Judge says PASS: break, go to step 6
-  if Judge says FAIL: read the failure, plan the fix, continue
-after 5 failures: go to step 7 (blocked)
-```
+Gör högst fem försök. Varje försök går genom steg 5a till 5e.
 
 **5a. Implement (attempt N)**
 
 If `N == 1`: implement from scratch against the description and any attached plan.
 
-If `N > 1`: read the prior `[JUDGE RECEIPT]` from the task's comments. The Judge's `criteria` list (each marked PASS or FAIL) and `verification_commands` output tell you exactly what to fix. Don't rebuild what already passes. Don't argue with the Judge - fix the failing criterion.
+Från försök 2 läser du föregående kvitto i taskens kommentarer. Rätta det som granskaren underkände.
 
 For larger work, delegate to a sub-agent via the `Agent` tool (`general-purpose` for implementation, `Explore` for research). Pass the task description, the failing criteria from the last Judge receipt (if any), and the verification command. The sub-agent must not move the board.
 
@@ -213,9 +201,28 @@ backlog --profile default comment add \
 
 **5b. Run verification**
 
-Run every verification command listed in the description. Capture stdout/stderr and exit codes. If a command fails, attempt a fix (up to 2 tries) before handing the result to the Judge. If verification is "manual: <inspect X>", note that and let the Judge handle it.
+Kör alla verifieringskommandon i uppgiften. Spara kommandonas utdata och slutkoder.
+Försök rätta fel högst två gånger före granskningen. Anteckna vad granskaren behöver kontrollera för hand.
 
-**5c. Dispatch the Judge**
+Kör pytest med `-n auto` när projektets provmiljö har pytest-xdist.
+Använd `tmp_path` för provfiler och hämta lediga portar med `svc port`.
+Ge varje prov som behöver en databas en egen databas. Dela ingen global databas mellan prov.
+
+**5c. Välj granskare**
+
+Följ Rasmus beslut om granskning efter paketets storlek.
+Gränsen för ett litet paket finns i fabrik-skillen, avsnittet ”Granskning efter paketets storlek”.
+Räkna tveksamma paket som större.
+
+- **Litet paket med ledare eller koordinator.** Byggaren verifierar, committar och rapporterar den frusna commiten till ledaren.
+  Ledaren läser diffen, kör `git merge-tree` och kör provsviten.
+  Ledaren skriver ett kort kvitto på tasken enligt steg 5d.
+  Paketet får ingen separat Judge eller diffgranskare.
+- **Övriga paket.** Ordna en separat Judge enligt instruktionerna nedan.
+  En ensam session utan ledare eller koordinator behåller Judge även för små ändringar.
+  Judge behövs där eftersom ingen annan läser diffen.
+
+**När paketet behöver en separat Judge**
 
 Ber du Judge visa att ett prov faller utan ändringen: skriv inte "kopiera
 worktreen med `cp -r`" i briefen. I en worktree är `.git` en fil som pekar in
@@ -232,6 +239,8 @@ stället för `cp -r`.
 **Claude-session:** använd `Agent`-verktyget med `subagent_type: "general-purpose"`
 och en fullt självbärande brief. Judgen har inget minne av sessionen.
 
+**Codex-session utanför Orca.** Starta en separat subagent och ge den hela Judge-mallen.
+
 **Orca-worker:** en worker har inte `Agent`-verktyget som oberoende Judge.
 Koordinatorn startar då en separat Judge-worker på en frusen commit och
 väljer Judges leverantör enligt delegera-skillen, avsnittet "Välj leverantör
@@ -242,28 +251,24 @@ under Judge. Mekaniken (briefens innehåll, skrivskyddad start, `worker-start`
 och kontroll av läget före och efter) står i delegera-skillen, avsnittet
 "Ordna en separat Judge". Kopiera inte den hit.
 
-**5d. Post the Judge receipt**
+**5d. Skriv kvittot på tasken**
 
-Post the full Judge output as a comment, prefixed exactly so the next iteration can parse it:
+När Judge granskar, lägg hela svaret i `$kfil` med rubriken `[JUDGE RECEIPT]`.
+När ledaren granskar, skriver ledaren ett kort kvitto enligt ”Ledaren granskar ett litet paket” i `kommentarmallar.md`.
 
 ```sh
 backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<modell>"
 ```
 
-Texten i `$kfil`:
+**5e. Följ granskningens utfall**
 
-```
-<paste the Judge's full output verbatim, including the [JUDGE RECEIPT] header>
-```
-
-**5e. Branch on the verdict**
-
-- **PASS:** break out of the loop. Go to step 6.
-- **FAIL:** record the iteration and continue the loop with attempt N+1. Read `next_fix_hint` and the failing criteria - those drive the next attempt's implementation.
+- **PASS.** Gå till steg 6.
+- **FAIL.** Rätta de underkända kriterierna i nästa försök. Gå till steg 7 efter fem avslag.
 
 ### 6. Complete
 
-När Judge säger PASS: committa först på taskens gren, bara taskens filer.
+När granskaren ger PASS, committa de godkända ändringarna om de ännu saknar en commit.
+Ta bara med taskens filer.
 
 ```sh
 git -C <worktree eller repo_path> add <taskens filer>
@@ -286,14 +291,13 @@ dem i portalen med testlista-skillen och länka sessionen i kommentaren.
 Skriv sedan till användaren och **stoppa**:
 
 ```
-TASK-N (<titel>) väntar på test. Judge godkände på försök <N>. Gren task-<N>.
+TASK-N (<titel>) väntar på test. Granskaren godkände försök <N>. Gren task-<N>.
 ```
 
 Gå vidare till 6b först när Rasmus svarat.
 
-**Utan testläge:** merga grenen till main lokalt och städa worktreen, med
-git-kommandona från ok-vägen i 6b. Etiketten och ok-kommentaren därifrån
-hör inte hit. Kommentera i stället enligt mallen nedan och flytta till done.
+**Utan testläge.** Använd git-kommandona i 6b för att merga grenen lokalt och städa worktreen.
+Använd mallen nedan för slutkommentaren och flytta tasken till `done`.
 
 ```sh
 backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<modell>"
@@ -306,7 +310,7 @@ Texten i `$kfil`: se "Klar (utan testläge, steg 6)" i `kommentarmallar.md`.
 Print a one-line summary to the user and **stop**:
 
 ```
-TASK-N (<titel>) klar. Judge godkände på försök <N>. Verifierat: <kommando> exit 0.
+TASK-N (<titel>) klar. Granskaren godkände försök <N>. Verifierat: <kommando> exit 0.
 ```
 
 ### 6b. Efter Rasmus test (bara testläge)
@@ -314,48 +318,57 @@ TASK-N (<titel>) klar. Judge godkände på försök <N>. Verifierat: <kommando> 
 Rasmus svarar i panelen, eller med `/backlog-loop <projekt> TASK-N
 --vantar-test`. Läs svaret och välj väg.
 
-**Ok:** merga grenen till main lokalt, städa och flytta till done.
-Var mergen sker beror på var main kan stå utcheckad:
+**Ok.** Lägg grenen i mergekön. Den som mergar samlar begärandena
+och tar alla paket med merge-OK i ett varv. Kör `git merge-tree` mot
+aktuella main före varje merge. Merga ett paket i taget.
+
+Kör sedan hela provsviten en gång per berörd app på main, efter hela varvet.
+Om en svit faller, prova paketen var för sig för att hitta felet.
+Städa och flytta taskarna till `done` först efter gröna prov på main.
+
+Var du mergar beror på var du kan checka ut main.
 
 - **Huvudcheckouten står på main:** merga där.
 - **Huvudcheckouten står på `task-<N>`** (ensam panel): byt till main
   först och merga där.
 - **Tasken har en worktree och huvudcheckouten står på en annan gren**
   (till exempel `pm` eller en annan tasks gren): byt inte i
-  huvudcheckouten. Byt till main i worktreen, merga där och ta sedan bort
-  worktreen. Den får inte stå kvar på main, för då vägrar nästa
-  `git checkout main` i huvudcheckouten, även i `bygg-backlog.sh`.
+  huvudcheckouten. Byt till main i en av worktree-katalogerna och kör
+  hela varvet där. Städa efter gröna prov så att worktreen släpper main.
 - **Ingen worktree och huvudcheckouten står på en annan tasks gren:** byt
   inte, fråga Rasmus.
 
-Ligger flera tasks som staplade grenar i samma worktree (`task-<M>` byggd
-på `task-<N>`): merga den översta grenen. Den bär alla under sig. Ta bort
-etiketten på varje task som följer med.
+Ligger flera tasks som staplade grenar i samma worktree, merga den översta godkända grenen.
+Kontrollera att alla grenar som följer med också har merge-OK.
+Ta bort etiketten på varje task som följde med efter gröna prov på main.
 
 Ocommittade filer som inte hör till tasken, till exempel en speglad
 `backlog.md`, får följa med vid bytet. Vägrar `git switch` för att lokala
-ändringar skulle skrivas över: tvinga inte, fråga Rasmus. Ta bort
-etiketten först när mergen gått igenom.
+ändringar skulle skrivas över: tvinga inte, fråga Rasmus.
 
 ```sh
 git -C <repo_path> branch --show-current      # main, task-<N> eller annan gren
 git -C <repo_path> switch main                 # om den står på task-<N>
-git -C <repo_path> merge --no-ff task-<N>      # lokalt, ingen push
-git -C <repo_path> worktree remove <worktree>  # om en worktree fanns
+git -C <repo_path> merge-tree --write-tree main task-<N> &&
+  git -C <repo_path> merge --no-ff task-<N>    # lokalt, ingen push
 
 # Worktree och annan gren i huvudcheckouten:
-git -C <worktree> switch main
-git -C <worktree> merge --no-ff task-<N>       # översta grenen vid stapling
-git -C <repo_path> worktree remove <worktree>
+git -C <worktree> switch main                 # en gång före varvet
+git -C <worktree> merge-tree --write-tree main task-<N> &&
+  git -C <worktree> merge --no-ff task-<N>     # översta grenen vid stapling
+
+# Efter hela varvet: kör hela provsviten en gång per berörd app på main.
+# Efter gröna prov:
+git -C <repo_path> worktree remove <worktree>  # om en worktree fanns
 
 backlog --profile default label detach vantar-test --task TASK-N --as "ai:<modell>"
 backlog --profile default comment add \
-  "Rasmus testade och gav ok <datum>. Grenen task-<N> mergad till main." \
+  "Rasmus gav merge-OK <datum>. Grenen task-<N> ligger på main. Provsviten gick igenom på main." \
   --task TASK-N --as "ai:<modell>"
 backlog --profile default task move TASK-N --status done --as "ai:<modell>"
 ```
 
-Kräver mergen konfliktlösning: lös inte gissningsvis. Fråga Rasmus.
+Om `git merge-tree` visar en konflikt, hoppa över den grenen och fråga Rasmus.
 
 **Fel:** ta bort etiketten, skriv ner felet och kör en ny loop på samma gren.
 
@@ -366,14 +379,15 @@ backlog --profile default comment add \
   --task TASK-N --as "ai:<modell>"
 ```
 
-Den nya loopen börjar om på försök 1 och går genom steg 5 igen. Rasmus fel
-blir det första som ska rättas, som en failande punkt i ett Judge-kvitto.
-Judge kontrollerar att felet är borta, utöver taskens kriterier. Tasken står
-kvar i `doing`, och anspråket lever vidare.
+Den nya loopen börjar om på försök 1 och går genom steg 5 igen.
+Rätta felet som Rasmus hittade först.
+Granskaren kontrollerar att felet är borta och att tasken uppfyller sina kriterier.
+Tasken står kvar i `doing` och anspråket lever vidare.
 
 ### 7. Blocked (max attempts reached or hard blocker)
 
-If the Judge has rejected 5 consecutive attempts, or you hit a real blocker (needs credentials, a product decision, a destructive op, a criterion that is unverifiable as written and the user must clarify), do **not** mark `done`. Move back to `todo` with a full diagnosis:
+Efter fem avslag i rad flyttar du tasken till `todo` och skriver vad som blockerar den.
+Gör samma sak om du behöver exempelvis behörighet, ett beslut eller ett förtydligat kriterium.
 
 ```sh
 backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<modell>"
@@ -403,13 +417,11 @@ backlog --profile default task add --project <project> \
   --as "ai:<modell>" --json
 ```
 
-Comment on TASK-N linking the new TASK-M. The Judge does not consider spawned tasks part of TASK-N's completion criteria.
+Länka TASK-M i en kommentar på TASK-N. Granskaren bedömer TASK-N utifrån dess egna kriterier.
 
-## Why a Judge for a single task
+## Varför en oberoende granskare
 
-Without the Judge, this skill is just "do one task and exit" - the agent self-marks `done` and the same laziness failure mode from the Codex Goal lessons applies (tests pass ≠ feature works; files changed ≠ behavior changed). The Judge enforces that completion is observable, not asserted.
-
-The Judge is light: one task, one set of criteria, no cross-checkpoint state. The contract: read-only, evidence-based, skeptical default, reject proxy signals, never picks the next active task.
+Granskaren kontrollerar att ändringen uppfyller taskens kriterier och att proven täcker ändringen.
 
 ## Headless execution
 
