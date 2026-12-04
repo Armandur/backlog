@@ -41,7 +41,7 @@ If the user passes `help`, point to the headless doc (see **Headless execution**
 
 - **One task only.** The skill never moves to a second task. The user invokes it again if they want more.
 - **Oberoende granskning.** Kräv ett godkänt kvitto från Judge eller ledaren enligt steg 5c och 5d. Byggaren får aldrig godkänna sitt eget arbete.
-- **Testläge kräver Rasmus ok.** Efter godkänd granskning står tasken kvar i `doing` med etiketten `vantar-test`. Följ steg 6 och 6b.
+- **Testläge kräver Rasmus ok.** Tasken står kvar i `doing` med etiketten `vantar-test` inför test. Se steg 5c och 6 för när du sätter etiketten.
 - **Main får bara testat.** Committa på taskens gren, aldrig direkt på main i testläge. Aldrig `git add -A`, bara taskens filer (se **Worktree, gren och arbetar**).
 - **Högst fem försök.** Implementation, prov och granskning utgör ett försök. Efter fem avslag går du till steg 7.
 - **Never expand scope silently.** Work discovered mid-execution that's outside the task → new task, not silent expansion of this one.
@@ -118,9 +118,11 @@ backlog --profile default task list --project <project> --ready --sort priority 
 
 Capture from the JSON: `id` (ULID), `seq` (`TASK-N`), `title`, `description`, `type`, `priority`, `labels`, any attached `plans`.
 
-**Väntar tasken på test?** Står den i `doing` med etiketten `vantar-test`:
-börja inte om. Hoppa över steg 2-5 och gå direkt till 6b, på den befintliga
-grenen `task-<N>` och med det anspråk som redan finns.
+**Väntar tasken på test?** Kontrollera att tasken står i `doing` med
+etiketten `vantar-test` och att kvittot godkänner den aktuella commiten.
+Gå då till 6b på den befintliga grenen med samma anspråk.
+Ett litet paket kan ha etiketten medan ledaren fortfarande granskar.
+Följ då ledarens besked innan du går vidare.
 
 ### 2. Check the description is judgeable
 
@@ -214,9 +216,13 @@ Följ Rasmus beslut om granskning efter paketets storlek.
 Gränsen för ett litet paket finns i fabrik-skillen, avsnittet ”Granskning efter paketets storlek”.
 Räkna tveksamma paket som större.
 
-- **Litet paket med ledare eller koordinator.** Byggaren verifierar, committar och rapporterar den frusna commiten till ledaren.
-  Ledaren läser diffen, kör `git merge-tree` och kör provsviten.
-  Ledaren skriver ett kort kvitto på tasken enligt steg 5d.
+- **Litet paket med ledare eller koordinator.** Byggaren kör proven, committar verifierat läge och låter commiten ligga still.
+  I testläge sätter byggaren `vantar-test` efter egna gröna prov och lämnar tasken i `doing`.
+  Använd etikettkommandot i steg 6. I Orca skickar byggaren sedan `worker_done` med gren och fullständigt commit-id.
+  Utanför Orca lämnar byggaren samma uppgifter direkt till ledaren.
+  Följ `fabrik-paket` för rapporten när du arbetar i en fabrik.
+  Ledaren granskar efter överlämningen. Ledaren läser diffen, kör `git merge-tree` och kör provsviten.
+  Ledaren skriver ett kort kvitto på tasken enligt steg 5d. Följ steg 5e när kvittot finns.
   Paketet får ingen separat Judge eller diffgranskare.
 - **Övriga paket.** Ordna en separat Judge enligt instruktionerna nedan.
   En ensam session utan ledare eller koordinator behåller Judge även för små ändringar.
@@ -262,8 +268,9 @@ backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<m
 
 **5e. Följ granskningens utfall**
 
-- **PASS.** Gå till steg 6.
-- **FAIL.** Rätta de underkända kriterierna i nästa försök. Gå till steg 7 efter fem avslag.
+- **PASS.** Gå till steg 6. I en fabrik tar ledaren vid för ett litet paket som redan har `vantar-test`.
+- **FAIL.** Rätta de underkända kriterierna i nästa försök. Om byggaren satte `vantar-test` i steg 5c, ta bort etiketten före rättelsen.
+  Gå till steg 7 efter fem avslag.
 
 ### 6. Complete
 
@@ -275,9 +282,9 @@ git -C <worktree eller repo_path> add <taskens filer>
 git -C <worktree eller repo_path> commit -m "<svensk imperativ>"
 ```
 
-**Testläge (se Invocation): tasken går inte till done här.** Sätt
-etiketten, skriv vad Rasmus ska testa och lämna tasken i `doing`.
-Anspråket och grenen står kvar.
+**Testläge.** För paket som behöver Judge sätter du `vantar-test` först efter Judge PASS.
+Det gäller även små ändringar i en ensam session. Små paket med ledare får etiketten redan i steg 5c.
+Skriv vad Rasmus ska testa och lämna tasken i `doing`. Anspråket och grenen står kvar.
 
 ```sh
 backlog --profile default label attach vantar-test --task TASK-N --as "ai:<modell>"
@@ -297,6 +304,7 @@ TASK-N (<titel>) väntar på test. Granskaren godkände försök <N>. Gren task-
 Gå vidare till 6b först när Rasmus svarat.
 
 **Utan testläge.** Använd git-kommandona i 6b för att merga grenen lokalt och städa worktreen.
+Hoppa över Backlog-kommandona i 6b. Den här vägen har ingen `vantar-test`-etikett eller kommentar om Rasmus merge-OK.
 Använd mallen nedan för slutkommentaren och flytta tasken till `done`.
 
 ```sh
@@ -315,6 +323,7 @@ TASK-N (<titel>) klar. Granskaren godkände försök <N>. Verifierat: <kommando>
 
 ### 6b. Efter Rasmus test (bara testläge)
 
+Kontrollera att granskaren har godkänt commiten innan du går vidare.
 Rasmus svarar i panelen, eller med `/backlog-loop <projekt> TASK-N
 --vantar-test`. Läs svaret och välj väg.
 
@@ -335,6 +344,8 @@ Var du mergar beror på var du kan checka ut main.
   (till exempel `pm` eller en annan tasks gren): byt inte i
   huvudcheckouten. Byt till main i en av worktree-katalogerna och kör
   hela varvet där. Städa efter gröna prov så att worktreen släpper main.
+  Så länge worktreen står på main vägrar nästa `git checkout main` i
+  huvudcheckouten. Det gäller även i `bygg-backlog.sh`.
 - **Ingen worktree och huvudcheckouten står på en annan tasks gren:** byt
   inte, fråga Rasmus.
 
@@ -369,6 +380,7 @@ backlog --profile default task move TASK-N --status done --as "ai:<modell>"
 ```
 
 Om `git merge-tree` visar en konflikt, hoppa över den grenen och fråga Rasmus.
+Om en merge kräver att du löser en konflikt, fråga Rasmus. Gissa inte hur du ska lösa den.
 
 **Fel:** ta bort etiketten, skriv ner felet och kör en ny loop på samma gren.
 
@@ -387,7 +399,8 @@ Tasken står kvar i `doing` och anspråket lever vidare.
 ### 7. Blocked (max attempts reached or hard blocker)
 
 Efter fem avslag i rad flyttar du tasken till `todo` och skriver vad som blockerar den.
-Gör samma sak om du behöver exempelvis behörighet, ett beslut eller ett förtydligat kriterium.
+Gör samma sak om arbetet kräver behörighet, inloggning, ett produktbeslut eller en destruktiv åtgärd.
+Det gäller också om ett kriterium inte går att verifiera och Rasmus behöver förtydliga det.
 
 ```sh
 backlog --profile default comment add "$(cat "$kfil")" --task TASK-N --as "ai:<modell>"
