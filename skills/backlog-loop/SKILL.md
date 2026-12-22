@@ -47,7 +47,6 @@ If the user passes `help`, point to the headless doc (see **Headless execution**
 - **Never expand scope silently.** Work discovered mid-execution that's outside the task → new task, not silent expansion of this one.
 - **Always attribute writes.** `--as "ai:<modell>"` on every write.
 - **Always `--profile default`**.
-- **The Judge never calls advisor.** The Judge sub-agent already *is* the critical-review step - advisor-ing the advisor just adds latency for no independent signal. See the hard rules in `judge-mall.md`.
 
 ## Texter till backlog: inga heredocs
 
@@ -239,7 +238,7 @@ där flyttar riktiga grenar. 2026-11-21 hamnade en commit så direkt på main
 Judge-mallen ligger i `judge-mall.md` bredvid den här filen (installerad
 som `~/.claude/skills/backlog-loop/judge-mall.md`, motsvarande under
 `~/.codex/skills`). Läs den och klistra in den ordagrant med substitutioner.
-Mallen innehåller redan hårda regler: skrivskyddad, ingen advisor, klona i
+Mallen innehåller redan hårda regler: skrivskyddad, klona i
 stället för `cp -r`.
 
 **Claude-session:** använd `Agent`-verktyget med `subagent_type: "general-purpose"`

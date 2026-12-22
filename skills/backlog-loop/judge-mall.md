@@ -31,7 +31,6 @@ Hard rules:
 - Be skeptical by default. A criterion is FAIL until evidence convincingly shows PASS.
 - If a criterion is unverifiable as written, FAIL it and explain what the criterion would need to say to be verifiable.
 - Do not move the task on the board. Return only the receipt.
-- Do NOT call the advisor tool. You are already the critical-review step for this task - calling advisor from inside the Judge is a redundant second opinion on top of the review you were dispatched to perform, and it adds significant latency for no gain. Do your own skeptical, evidence-based review directly.
 
 Output format (exact, parseable):
 
